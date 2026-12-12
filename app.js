@@ -148,6 +148,19 @@ function closeSheet() {
   document.getElementById('sheet').classList.remove('on');
 }
 
+// ── Dos tiendas ──
+// Cada marca dice en qué tienda fue el turno. Para quien trabaja en una sola,
+// todo cuenta en la suya y con su tarifa, como siempre.
+const otraTienda = st => st === '1' ? '2' : '1';
+function tiendaDeMarca(c) {
+  return ME.dosTiendas && (c.store === '1' || c.store === '2') ? c.store : ME.store;
+}
+function tarifaEn(st) { return ME.dosTiendas && st !== ME.store ? ME.rate2 : ME.rate; }
+/** Lo que suman unos turnos cerrados, cada uno con la tarifa de su tienda. */
+function estimadoDe(turnos) {
+  return turnos.reduce((s, c) => s + (c.hours || 0) * tarifaEn(tiendaDeMarca(c)), 0);
+}
+
 // ══════════════════════════════════════════════════════════
 //  Sesión
 // ══════════════════════════════════════════════════════════
@@ -176,6 +189,9 @@ async function loadSession(user) {
     uid: user.uid, employeeId: empId, pid: 'emp:'+empId,
     name: e.name, email: e.email, store: e.store,
     rate: Number(e.hourlyRate||0), jobTitle,
+    // Quien trabaja en las dos tiendas gana distinto en cada una
+    dosTiendas: !!e.dosTiendas,
+    rate2: Number(e.hourlyRate2||0) || Number(e.hourlyRate||0),
     canPedidos: !!e.canPedidos, canRegistros: !!e.canRegistros, hireDate: e.hireDate
   };
 

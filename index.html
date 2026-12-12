@@ -271,7 +271,7 @@ async function vInicio() {
     const horas  = done.reduce((s,c)=>s+(c.hours||0),0);
     const dias   = new Set(done.map(c=>c.date)).size;
     const hoy    = done.filter(c=>c.date===todayStr()).reduce((s,c)=>s+(c.hours||0),0);
-    const estim  = horas * ME.rate;
+    const estim  = estimadoDe(done);
 
     let turno;
     if (open) {
@@ -347,7 +347,9 @@ async function vInicio() {
         <div class="kpi"><div class="kpi-ico ico-g"><ion-icon name="cash-outline"></ion-icon></div>
           <div class="kpi-l">Estimado</div><div class="kpi-v" style="font-size:19px">${money(estim)}</div></div>
         <div class="kpi"><div class="kpi-ico ico-a"><ion-icon name="hourglass-outline"></ion-icon></div>
-          <div class="kpi-l">Tarifa</div><div class="kpi-v" style="font-size:19px">${money(ME.rate)}</div></div>
+          <div class="kpi-l">Tarifa</div>${ME.dosTiendas
+            ? `<div class="kpi-v" style="font-size:13.5px;line-height:1.45;letter-spacing:0">${storeShort(ME.store)} ${money(ME.rate)}<br>${storeShort(otraTienda(ME.store))} ${money(ME.rate2)}</div>`
+            : `<div class="kpi-v" style="font-size:19px">${money(ME.rate)}</div>`}</div>
       </div>
 
       <div class="section-t">Accesos</div>
@@ -820,7 +822,7 @@ async function vHoras() {
       <div class="kpis" style="grid-template-columns:repeat(3,1fr)">
         <div class="kpi"><div class="kpi-l">Horas</div><div class="kpi-v">${horas.toFixed(2)}</div></div>
         <div class="kpi"><div class="kpi-l">Días</div><div class="kpi-v">${dias}</div></div>
-        <div class="kpi"><div class="kpi-l">Estimado</div><div class="kpi-v" style="font-size:18px">${money(horas*ME.rate)}</div></div>
+        <div class="kpi"><div class="kpi-l">Estimado</div><div class="kpi-v" style="font-size:18px">${money(estimadoDe(done))}</div></div>
       </div>
 
       ${fechas.length === 0
@@ -833,9 +835,10 @@ async function vHoras() {
             return `<div class="row">
               <div class="row-main">
                 <div class="row-t">${DCORTO[d.getDay()]} ${fDateShort(f)}</div>
-                <div class="row-s">${t.map(x => x.clockOut
+                <div class="row-s">${t.map(x => (x.clockOut
                   ? `${fTime(x.clockIn)} – ${fTime(x.clockOut)}`
-                  : `${fTime(x.clockIn)} · <span style="color:var(--green);font-weight:600">en curso</span>`).join(' &nbsp;·&nbsp; ')}</div>
+                  : `${fTime(x.clockIn)} · <span style="color:var(--green);font-weight:600">en curso</span>`)
+                  + (ME.dosTiendas ? ` <b style="font-weight:650">${storeShort(tiendaDeMarca(x))}</b>` : '')).join(' &nbsp;·&nbsp; ')}</div>
               </div>
               <div class="row-v">${tot.toFixed(2)}h${t.length>1?`<small>${t.length} turnos</small>`:''}</div>
             </div>`;
@@ -917,7 +920,7 @@ async function vPagos() {
             return `<div class="row row-link" onclick="verRecibo('${esc(s.id)}')">
               <div class="row-main">
                 <div class="row-t">${fDateShort(s.periodStart)} – ${fDate(s.periodEnd)}</div>
-                <div class="row-s">${(s.hours||0).toFixed(2)} h · ${money(s.rate)}/h</div>
+                <div class="row-s">${(s.hours||0).toFixed(2)} h · ${money(s.rate)}/h${ME.dosTiendas && s.store ? ' · ' + storeShort(s.store) : ''}</div>
               </div>
               <div style="text-align:right">
                 <div class="row-v">${money(s.gross)}</div>
@@ -975,7 +978,7 @@ function abrirComprobante(id) {
         <svg viewBox="7 0 44 44" class="stub-logo" aria-hidden="true"><path fill-rule="evenodd" d="M8.6 27C7.6 15.4 15.4 5.4 26.6 5.4C33.4 5.4 37.6 9.2 39 14.3L46.3 16.9C49.5 18.1 49.9 21.3 46.7 25.5C44.9 27.9 42.7 29.6 40.5 30.4C41.9 27.6 41.7 25 40.5 23.6C38.7 21.7 36.1 21.2 33.7 22C32.1 23.8 30.7 26 29.3 28.2C27.7 30.7 26.3 33.8 25 38.6L10.6 33.2C9.2 31.2 8.7 29 8.6 27ZM28.9 13.3C31.1 12.3 33.7 13.1 34.3 15.1C33.1 16.5 30.5 16.5 28.9 15.3Z"/></svg>
         <div>
           <div class="stub-emp">Águila</div>
-          <div class="stub-sub">${esc(storeName(ME.store))}</div>
+          <div class="stub-sub">${esc(storeName(s.store || ME.store))}</div>
         </div>
       </div>
       <div class="stub-tipo">
@@ -1747,13 +1750,19 @@ function showPerfil() {
     <div style="text-align:center;margin-bottom:20px">
       ${avatar(ME.name,64)}
       <div style="font-size:19px;font-weight:700;margin-top:12px">${esc(ME.name)}</div>
-      <div style="font-size:13.5px;color:var(--muted)">${esc(ME.jobTitle)} · ${storeName(ME.store)}</div>
+      <div style="font-size:13.5px;color:var(--muted)">${esc(ME.jobTitle)} · ${ME.dosTiendas
+        ? storeShort(ME.store) + ' y ' + storeShort(otraTienda(ME.store)) : storeName(ME.store)}</div>
     </div>
     <div class="card" style="margin-bottom:14px">
       <div class="row"><div class="row-main"><div class="row-t">Correo</div></div>
         <div class="row-s">${esc(ME.email||'—')}</div></div>
-      <div class="row"><div class="row-main"><div class="row-t">Tarifa por hora</div></div>
+      ${ME.dosTiendas ? `
+      <div class="row"><div class="row-main"><div class="row-t">Tarifa en ${storeShort(ME.store)}</div></div>
         <div class="row-v">${money(ME.rate)}</div></div>
+      <div class="row"><div class="row-main"><div class="row-t">Tarifa en ${storeShort(otraTienda(ME.store))}</div></div>
+        <div class="row-v">${money(ME.rate2)}</div></div>` : `
+      <div class="row"><div class="row-main"><div class="row-t">Tarifa por hora</div></div>
+        <div class="row-v">${money(ME.rate)}</div></div>`}
       <div class="row"><div class="row-main"><div class="row-t">Fecha de ingreso</div></div>
         <div class="row-s">${fDate(ME.hireDate)}</div></div>
     </div>
