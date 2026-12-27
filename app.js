@@ -125,28 +125,8 @@ function avatar(n, size) {
   return `<div class="avatar" style="width:${s}px;height:${s}px;background:${avColor(n)};font-size:${Math.round(s*0.36)}px">${inits(n)}</div>`;
 }
 
-// ── Avisos ──
-function toast(msg, kind) {
-  let host = document.querySelector('.toasts');
-  if (!host) { host=document.createElement('div'); host.className='toasts'; document.body.appendChild(host); }
-  const ic = { ok:'checkmark-circle-outline', err:'alert-circle-outline', info:'information-circle-outline' }[kind||'info'];
-  const el = document.createElement('div');
-  el.className = 'toast ' + (kind||'info');
-  el.innerHTML = `<ion-icon name="${ic}"></ion-icon><span>${esc(msg)}</span>`;
-  host.appendChild(el);
-  setTimeout(() => { el.style.opacity='0'; setTimeout(()=>el.remove(),300); }, 3200);
-}
-
-// ── Hoja inferior ──
-function openSheet(html) {
-  document.getElementById('sheetBody').innerHTML = html;
-  document.getElementById('sheetBg').classList.add('on');
-  document.getElementById('sheet').classList.add('on');
-}
-function closeSheet() {
-  document.getElementById('sheetBg').classList.remove('on');
-  document.getElementById('sheet').classList.remove('on');
-}
+// Los avisos (toast) y la hoja inferior (openSheet / closeSheet) están en
+// nativo.js, que comparten el portal y la app de gerencia.
 
 // ── Dos tiendas ──
 // Cada marca dice en qué tienda fue el turno. Para quien trabaja en una sola,
@@ -539,7 +519,7 @@ async function encogerImagen(file, maxLado = 1200, calidad = 0.68) {
   }
 }
 
-async function enviarFoto(chatId, file, onProgreso) {
+async function enviarFoto(chatId, file, onProgreso, msgId) {
   if (file.type && !file.type.startsWith('image/')) {
     throw new Error('Sólo se pueden enviar imágenes');
   }
@@ -575,7 +555,8 @@ async function enviarFoto(chatId, file, onProgreso) {
   });
   const url = await ref.getDownloadURL();
 
-  await db.collection('Messages').add({
+  const col = db.collection('Messages');
+  await (msgId ? col.doc(msgId) : col.doc()).set({
     chatId, senderId: ME.pid, senderName: ME.name, senderRole:'colaborador',
     type:'image', url, w, h, text:'',
     createdAt: firebase.firestore.FieldValue.serverTimestamp()
@@ -745,7 +726,8 @@ async function activarPush() {
     // Con la app abierta el sistema no muestra la push: llega aquí.
     messaging.onMessage(p => {
       const n = p.notification || {};
-      if (n.title) toast(n.title + ': ' + (n.body || 'mensaje nuevo'), 'info');
+      if (p.data && p.data.chatId) return;
+      if (n.title) aviso({ titulo: n.title, texto: n.body || '', icono: '<div class="conv-ava anuncios"><ion-icon name="notifications"></ion-icon></div>' });
     });
     return true;
   } catch (err) { console.error('activarPush:', err); return false; }
@@ -818,6 +800,22 @@ function setupPush() {
   };
   document.querySelector('.appbar').insertAdjacentElement('afterend', bar);
 }
+
+// Al tocar una notificación del teléfono, el trabajador de servicio avisa
+// cuál conversación era; si la app estaba cerrada, llega en la dirección.
+try {
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('message', e => {
+      const d = e.data || {};
+      if (d.tipo === 'abrir-chat' && d.chatId && typeof abrirChat === 'function') abrirChat(d.chatId);
+    });
+  }
+  const q = new URLSearchParams(location.search).get('chat');
+  if (q) {
+    window.__chatAlAbrir = q;
+    history.replaceState(null, '', location.pathname);
+  }
+} catch (e) {}
 
 // ── Mensaje del día que dejó el SFM ──
 async function getMensajeDia() {

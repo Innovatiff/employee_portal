@@ -2,18 +2,19 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no, interactive-widget=resizes-content">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="theme-color" content="#4f46e5">
+<meta name="theme-color" content="#151a30">
+<meta name="format-detection" content="telephone=no">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='11' fill='%234f46e5'/%3E%3Cg transform='translate(2.8 8.03) scale(0.726)'%3E%3Cpath fill='%23fff' fill-rule='evenodd' d='M8.6 27C7.6 15.4 15.4 5.4 26.6 5.4C33.4 5.4 37.6 9.2 39 14.3L46.3 16.9C49.5 18.1 49.9 21.3 46.7 25.5C44.9 27.9 42.7 29.6 40.5 30.4C41.9 27.6 41.7 25 40.5 23.6C38.7 21.7 36.1 21.2 33.7 22C32.1 23.8 30.7 26 29.3 28.2C27.7 30.7 26.3 33.8 25 38.6L10.6 33.2C9.2 31.2 8.7 29 8.6 27ZM28.9 13.3C31.1 12.3 33.7 13.1 34.3 15.1C33.1 16.5 30.5 16.5 28.9 15.3Z'/%3E%3C/g%3E%3C/svg%3E">
 <title>Águila — Portal</title>
 <link rel="stylesheet" href="styles.css">
-<script type="module" src="https://unpkg.com/ionicons@8.0.13/dist/ionicons/ionicons.esm.js"></script>
-<script nomodule src="https://unpkg.com/ionicons@8.0.13/dist/ionicons/ionicons.js"></script>
+<link rel="stylesheet" href="nativo.css">
+<script src="iconos.js"></script>
 </head>
 <body>
 
@@ -37,7 +38,7 @@
       <form onsubmit="doLogin(event)">
         <div class="field">
           <label>Correo electrónico</label>
-          <input type="email" id="email" placeholder="tu@correo.com" required autocomplete="email" inputmode="email">
+          <input type="email" id="email" placeholder="tu@correo.com" required autocomplete="email" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next">
         </div>
         <div class="field">
           <label>Contraseña</label>
@@ -67,34 +68,22 @@
 <!-- ══════════ App ══════════ -->
 <div class="app" id="app">
   <header class="appbar">
-    <div style="flex:1">
+    <button class="bar-back" type="button" onclick="volver()" aria-label="Volver"><ion-icon name="chevron-back"></ion-icon></button>
+    <div style="flex:1;min-width:0">
       <h1 id="barTitle">Inicio</h1>
       <span class="sub" id="barSub"></span>
     </div>
-    <button class="bell" id="bell" onclick="go('grupo')" aria-label="Avisos" hidden>
-      <ion-icon name="notifications-outline"></ion-icon><span class="bell-dot" id="bellDot"></span>
-    </button>
     <div id="barAva" onclick="showPerfil()" style="cursor:pointer"></div>
+    <div class="cargando-fina" id="cargaFina"></div>
   </header>
 
-  <main id="view" class="view"></main>
+  <main id="vistas" class="vistas"></main>
 
   <nav class="tabbar" id="tabbar"></nav>
 </div>
 
 <!-- Conversación a pantalla completa -->
-<div class="thread" id="thread">
-  <div class="thread-bar">
-    <button class="back" onclick="closeThread()"><ion-icon name="chevron-back-outline"></ion-icon></button>
-    <div id="threadAva"></div>
-    <div style="flex:1;min-width:0">
-      <div class="thread-n" id="threadN"></div>
-      <div class="thread-s" id="threadS"></div>
-    </div>
-  </div>
-  <div class="msgs" id="msgs"></div>
-  <div id="composeWrap"></div>
-</div>
+<div class="thread" id="thread"></div>
 
 <!-- Comprobante de pago a pantalla completa -->
 <div class="stub" id="stub">
@@ -121,7 +110,12 @@
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-storage-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-messaging-compat.js"></script>
 <script src="app.js"></script>
+<script src="nativo.js"></script>
+<script src="chat.js"></script>
 <script>
+// Sube con cada entrega; se ve en "Mi perfil" para saber qué versión está cargada.
+const APP_VER = '4.0';
+
 // ══════════ Acceso ══════════
 function togglePw() {
   const i = document.getElementById('pass'), c = document.getElementById('pwIco');
@@ -183,12 +177,14 @@ auth.onAuthStateChanged(async user => {
   if (!user) {
     document.getElementById('loginScreen').style.display = '';
     document.getElementById('app').classList.remove('on');
+    temaColor('#151a30');
     return;
   }
   try {
     await loadSession(user);
     document.getElementById('loginScreen').style.display = 'none';
     document.getElementById('app').classList.add('on');
+    temaColor('#ffffff');
     document.getElementById('barAva').innerHTML = avatar(ME.name, 36);
     buildTabs();
     watchChats();
@@ -218,48 +214,134 @@ auth.onAuthStateChanged(async user => {
 });
 
 // ══════════ Navegación ══════════
+//
+// Cada pestaña tiene su propia pantalla, que se queda armada: al volver a
+// ella aparece al instante, donde se dejó, y los datos se refrescan por
+// detrás sin parpadeo. Pedidos, Registros, Reportes y Mi Horario entran de
+// lado sobre Inicio y se vuelve con la flecha, el gesto o el botón de atrás.
 const TABS = [
-  { id:'inicio',   ico:'home-outline',              lbl:'Inicio'   },
-  { id:'horas',    ico:'time-outline',              lbl:'Horas'    },
-  { id:'pagos',    ico:'receipt-outline',lbl:'Pagos'    },
-  { id:'permisos', ico:'calendar-outline',      lbl:'Permisos' },
-  { id:'grupo',    ico:'chatbubbles-outline',           lbl:'Grupo'    }
+  { id:'inicio',   ico:'home-outline',        icoOn:'home',        lbl:'Inicio'   },
+  { id:'horas',    ico:'time-outline',        icoOn:'time',        lbl:'Horas'    },
+  { id:'pagos',    ico:'receipt-outline',     icoOn:'receipt',     lbl:'Pagos'    },
+  { id:'permisos', ico:'calendar-outline',    icoOn:'calendar',    lbl:'Permisos' },
+  { id:'grupo',    ico:'chatbubbles-outline', icoOn:'chatbubbles', lbl:'Chats'    }
 ];
-let TAB = 'inicio';
+const RAICES = TABS.map(t => t.id);
+const PLANAS = ['grupo'];              // pantallas a todo lo ancho, sin tarjetas
+let TAB = 'inicio', TAB_RAIZ = 'inicio';
 
 function buildTabs() {
   document.getElementById('tabbar').innerHTML = TABS.map(t =>
-    `<button class="tab ${t.id===TAB?'on':''}" data-t="${t.id}" onclick="go('${t.id}')">
-       <ion-icon name="${t.ico}"></ion-icon><span>${t.lbl}</span></button>`).join('');
+    `<button class="tab ${t.id===TAB_RAIZ?'on':''}" data-t="${t.id}" onclick="go('${t.id}')">
+       <ion-icon name="${t.id===TAB_RAIZ ? t.icoOn : t.ico}"></ion-icon><span>${t.lbl}</span></button>`).join('');
 }
 
 const TITLES = {
   inicio:'Inicio', horas:'Mis Horas', pagos:'Mis Pagos',
-  permisos:'Permisos', grupo:'Grupo', pedidos:'Pedidos', registros:'Registros', reportes:'Reportes', horario:'Mi Horario'
+  permisos:'Permisos', grupo:'Chats', pedidos:'Pedidos', registros:'Registros', reportes:'Reportes', horario:'Mi Horario'
 };
+const VISTAS = () => ({ inicio:vInicio, horas:vHoras, pagos:vPagos, permisos:vPermisos,
+  grupo:vGrupo, pedidos:vPedidos, registros:vRegistros, reportes:vReportes, horario:vHorario });
 
-function go(tab) {
+/** La pantalla de una pestaña; se crea la primera vez que hace falta. */
+function secc(tab) {
+  const caja = document.getElementById('vistas');
+  let s = caja.querySelector(`.view[data-v="${tab}"]`);
+  if (!s) {
+    s = document.createElement('section');
+    s.className = 'view entra' + (PLANAS.includes(tab) ? ' plana' : '');
+    s.dataset.v = tab;
+    caja.appendChild(s);
+    tirarParaActualizar(s, () => refrescar(tab));
+  }
+  return s;
+}
+const el = () => secc(TAB);
+/** Donde una vista pinta su contenido ya cargado. */
+function vista(tab) {
+  const s = secc(tab);
+  if (!s.dataset.pintada) { s.dataset.pintada = '1'; setTimeout(() => s.classList.remove('entra'), 700); }
+  return s;
+}
+/** Bloques grises de espera: sólo la primera vez; después se deja lo que había. */
+function loading(n, tab) {
+  const s = secc(tab || TAB);
+  if (!s.dataset.pintada) s.innerHTML = '<div class="skel-card"></div>'.repeat(n || 3);
+}
+function refrescar(tab) { return conCarga((VISTAS()[tab] || vInicio)()); }
+
+function go(tab, o) {
+  o = o || {};
+  const antes = TAB, hija = !RAICES.includes(tab), eraHija = !RAICES.includes(antes);
+  const destino = secc(tab);
+
+  // Tocar la pestaña en la que ya se está: sube al principio (o actualiza)
+  if (tab === antes && destino.classList.contains('on')) {
+    if (destino.scrollTop > 0) destino.scrollTo({ top: 0, behavior: 'smooth' });
+    else refrescar(tab);
+    return;
+  }
   TAB = tab;
-  document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.t === tab));
+  if (!hija) TAB_RAIZ = tab;
+  document.querySelectorAll('.tab').forEach(b => {
+    const t = TABS.find(x => x.id === b.dataset.t), on = b.dataset.t === TAB_RAIZ;
+    b.classList.toggle('on', on);
+    const ic = b.querySelector('ion-icon');
+    if (ic && t) ic.setAttribute('name', on ? t.icoOn : t.ico);
+  });
   document.getElementById('barTitle').textContent = TITLES[tab] || '';
   document.getElementById('barSub').textContent = tab === 'inicio'
     ? fDateLong(new Date()) : (ME ? storeName(ME.store) : '');
+  document.getElementById('app').classList.toggle('hija', hija);
+  document.getElementById('app').dataset.tab = tab;
   stopChatListeners();
-  ({ inicio:vInicio, horas:vHoras, pagos:vPagos, permisos:vPermisos,
-     grupo:vGrupo, pedidos:vPedidos, registros:vRegistros,
-     reportes:vReportes, horario:vHorario }[tab] || vInicio)();
-}
 
-const el = () => document.getElementById('view');
-// Una vista lenta que termina cuando la persona ya cambió de pestaña no
-// debe pintar encima de la pestaña nueva: se corta con este centinela.
-const VISTA_VIEJA = { viejo: true };
-function vista(tab) { if (TAB !== tab) throw VISTA_VIEJA; return el(); }
-const loading = (n=3) => el().innerHTML = '<div class="skel-card"></div>'.repeat(n);
+  // Cambio de pantalla: entre pestañas es al instante; una pantalla hija
+  // entra de lado y sale de lado.
+  const caja = document.getElementById('vistas');
+  const previa = caja.querySelector(`.view[data-v="${antes}"]`);
+  caja.querySelectorAll('.view').forEach(v => {
+    if (v !== destino && v !== previa) v.classList.remove('on', 'queda', 'entra-der', 'sale-der');
+  });
+  destino.classList.remove('sale-der', 'queda');
+  destino.classList.add('on');
+  if (previa && previa !== destino) {
+    if (hija && !o.atras) {                         // empujar
+      previa.classList.add('queda');
+      destino.classList.add('entra-der');
+      setTimeout(() => { previa.classList.remove('on', 'queda'); destino.classList.remove('entra-der'); }, 420);
+    } else if (eraHija && o.atras) {                // volver
+      previa.classList.remove('on', 'entra-der');
+      if (!o.yaSalio) {                             // (con el gesto del borde ya salió siguiendo el dedo)
+        previa.classList.add('sale-der');
+        setTimeout(() => previa.classList.remove('sale-der'), 360);
+      }
+    } else {
+      previa.classList.remove('on', 'queda', 'entra-der', 'sale-der');
+    }
+  }
+
+  // El botón o gesto de atrás del teléfono cierra la pantalla hija
+  if (hija && !hayCapa('pantalla')) capaAbre('pantalla', () => go(TAB_RAIZ, { atras: true, deHistorial: true }));
+  if (!hija && eraHija && !o.deHistorial) capaCierra('pantalla');
+
+  refrescar(tab);
+}
+function volver() { go(TAB_RAIZ, { atras: true }); }
+// Deslizar desde el borde izquierdo para volver de una pantalla (Pedidos, Mi Horario…)
+deslizarAtras(document.getElementById('vistas'), {
+  puede: () => !RAICES.includes(TAB),
+  capa: () => secc(TAB),
+  fondo: () => secc(TAB_RAIZ),
+  alEmpezar: () => secc(TAB_RAIZ).classList.add('queda'),
+  alCancelar: () => secc(TAB_RAIZ).classList.remove('queda'),
+  aMano: true,
+  cerrar: () => go(TAB_RAIZ, { atras: true, yaSalio: true })
+});
 
 // ══════════ Inicio ══════════
 async function vInicio() {
-  loading(3);
+  loading(3, 'inicio');
   try {
     const p = curPeriod();
     const lunes = lunesDe(new Date());
@@ -387,7 +469,7 @@ async function vInicio() {
         </div>
       </div>`;
     pintarTareasHoy();
-  } catch (err) { errView(err); }
+  } catch (err) { errView(err, 'inicio'); }
 }
 
 // ── Tareas del día (checklist de mi tienda) ──
@@ -440,7 +522,7 @@ async function toggleTarea(tareaId, idx, chk) {
 
 // ══════════ Reportes de incidentes ══════════
 async function vReportes() {
-  loading(2);
+  loading(2, 'reportes');
   try {
     const lista = await misReportes();
     vista('reportes').innerHTML = `
@@ -462,7 +544,7 @@ async function vReportes() {
         </div>`).join('')
       : `<div class="card"><div class="empty"><ion-icon name="shield-checkmark-outline"></ion-icon>
           <p>No has enviado reportes.</p></div></div>`}`;
-  } catch (err) { errView(err); }
+  } catch (err) { errView(err, 'reportes'); }
 }
 
 function abrirReporte() {
@@ -506,7 +588,7 @@ let horLunes = null;
 
 async function vHorario() {
   if (!horLunes) horLunes = lunesDe(new Date());
-  loading(2);
+  loading(2, 'horario');
   try {
     const dias = diasDeSemana(horLunes);
     const [agenda, permisos] = await Promise.all([
@@ -572,7 +654,7 @@ async function vHorario() {
         El horario lo publica el SFM. Los días que dicen «Pendiente por
         registrar» todavía no se asignan. Cualquier duda, escríbele por el chat.
       </p>`;
-  } catch (err) { errView(err); }
+  } catch (err) { errView(err, 'horario'); }
 }
 
 function moverSemanaH(n) {
@@ -595,11 +677,11 @@ function numESp(n) {
 
 async function vRegistros() {
   if (!ME.canRegistros) {
-    el().innerHTML = `<div class="card"><div class="empty"><ion-icon name="lock-closed-outline"></ion-icon>
+    vista('registros').innerHTML = `<div class="card"><div class="empty"><ion-icon name="lock-closed-outline"></ion-icon>
       <p>Tu SFM no te ha dado acceso a los registros.</p></div></div>`;
     return;
   }
-  loading(2);
+  loading(2, 'registros');
   try {
     const [abierto, carros, viajes] = await Promise.all([
       miViajeAbierto(), carrosDeTienda(), misViajes(15)
@@ -645,7 +727,7 @@ async function vRegistros() {
       <div class="card">${lista}</div>`;
 
     window.__carros = carros;
-  } catch (err) { errView(err); }
+  } catch (err) { errView(err, 'registros'); }
 }
 
 function opcionesCarro(carros) {
@@ -787,19 +869,23 @@ async function confirmarLlegada() {
   }
 }
 
-function errView(err) {
-  if (err === VISTA_VIEJA) return;
+function errView(err, tab) {
   console.error(err);
-  el().innerHTML = `<div class="card"><div class="empty">
+  const s = secc(tab || TAB);
+  // Si la pantalla ya tenía datos se dejan: perderlos por un tropiezo de la
+  // red sería peor que ver algo de hace un momento.
+  if (s.dataset.pintada) { toast('No se pudo actualizar. Revisa tu conexión.', 'err'); return; }
+  s.innerHTML = `<div class="card"><div class="empty">
     <ion-icon name="warning-outline"></ion-icon>
-    <p>${esc(err.message || 'No se pudieron cargar los datos.')}</p></div></div>`;
+    <p>${esc(err.message || 'No se pudieron cargar los datos.')}</p>
+    <button class="btn btn-ghost btn-sm" style="margin-top:14px" onclick="refrescar('${tab || TAB}')">Reintentar</button></div></div>`;
 }
 
 // ══════════ Horas ══════════
 let horasIdx = null;
 async function vHoras() {
   if (horasIdx === null) horasIdx = perIndex(new Date());
-  loading(2);
+  loading(2, 'horas');
   try {
     const p = perByIndex(horasIdx);
     const cis = await myClockIns(p.start, p.end);
@@ -843,7 +929,7 @@ async function vHoras() {
               <div class="row-v">${tot.toFixed(2)}h${t.length>1?`<small>${t.length} turnos</small>`:''}</div>
             </div>`;
           }).join('')}</div>`}`;
-  } catch (err) { errView(err); }
+  } catch (err) { errView(err, 'horas'); }
 }
 
 // ══════════ Avisos de recibos ══════════
@@ -896,7 +982,7 @@ async function revisarRecibos() {
 
 // ══════════ Pagos ══════════
 async function vPagos() {
-  loading(3);
+  loading(3, 'pagos');
   try {
     const list = await myPayStatements();
     const pagado   = list.filter(s=>s.status==='paid');
@@ -929,7 +1015,7 @@ async function vPagos() {
             </div>`;
           }).join('')}</div>`}`;
     marcarRecibosVistos(list.map(s => s.id));
-  } catch (err) { errView(err); }
+  } catch (err) { errView(err, 'pagos'); }
 }
 
 function verRecibo(id) {
@@ -1025,10 +1111,14 @@ function abrirComprobante(id) {
     </div>`;
 
   document.getElementById('stub').classList.add('on');
+  capaAbre('comprobante', cerrarComprobante);
 }
 
-function cerrarComprobante() {
-  document.getElementById('stub').classList.remove('on');
+function cerrarComprobante(desdeAtras) {
+  const st = document.getElementById('stub');
+  if (!st.classList.contains('on')) return;
+  st.classList.remove('on');
+  if (desdeAtras !== true) capaCierra('comprobante');
 }
 
 // ══════════ Permisos ══════════
@@ -1037,7 +1127,7 @@ const TO_BADGE  = { vacation:'b-blue', sick:'b-red', personal:'b-amber' };
 const TO_ESTADO = { approved:{l:'Aprobado',b:'b-green'}, pending:{l:'Pendiente',b:'b-amber'}, denied:{l:'Denegado',b:'b-red'} };
 
 async function vPermisos() {
-  loading(2);
+  loading(2, 'permisos');
   try {
     const list = await myTimeOff();
     vista('permisos').innerHTML = `
@@ -1066,7 +1156,7 @@ async function vPermisos() {
               </div>
             </div>`;
           }).join('')}</div>`}`;
-  } catch (err) { errView(err); }
+  } catch (err) { errView(err, 'permisos'); }
 }
 
 function openPermisoSheet() {
@@ -1111,7 +1201,7 @@ async function enviarPermiso() {
 // ══════════ Pedidos ══════════
 let pedTab = 'recibidos';
 async function vPedidos() {
-  loading(3);
+  loading(3, 'pedidos');
   try {
     const [pp, tienda] = await Promise.all([
       pedidosPersona(),
@@ -1168,7 +1258,7 @@ async function vPedidos() {
         ${ME.canPedidos ? tab('tienda', 'Tienda') : ''}
       </div>
       ${cuerpo}`;
-  } catch (err) { errView(err); }
+  } catch (err) { errView(err, 'pedidos'); }
 }
 
 function verPedidoPersona(id) {
@@ -1248,7 +1338,7 @@ async function enviarPedidoAComp() {
     qty:  r.querySelector('.i-q').value.trim(), unit:'', note:''
   })).filter(i => i.name);
   if (!items.length) { toast('Agrega al menos un artículo.', 'err'); return; }
-  if (!confirm(`¿Enviar el pedido a ${paraName}? Después no se puede editar ni borrar.`)) return;
+  if (!await confirmar(`¿Enviar el pedido a ${paraName}?`, 'Después no se puede editar ni borrar.', { ok: 'Enviar' })) return;
   const b = document.getElementById('pedBtn');
   b.disabled = true; b.textContent = 'Enviando...';
   try {
@@ -1347,17 +1437,20 @@ async function guardarPedido() {
   }
 }
 
-// ══════════ Grupo ══════════
-let unsubChats = null, unsubMsgs = null, people = [], chatMeta = {}, activeChat = null;
-let msgsCache = [];   // para repintar cuando cambian los "vistos"
-let vistoFirma = '', listaFirma = '';   // para no repintar sin necesidad
+// ══════════ Chats ══════════
+// La conversación abierta (mensajes, redacción, fotos) está en chat.js, que
+// comparten las dos apps. Aquí queda lo propio del portal: quién aparece en
+// la lista y cómo se abre cada conversación.
+let unsubChats = null, people = [], chatMeta = {}, activeChat = null;
+let listaFirma = '';
+let chatBusca = '';
+let chatPendiente = window.__chatAlAbrir || null;   // conversación que pidió abrir una notificación
 
-// Sólo se corta la escucha de la conversación abierta. La de la lista de
-// chats se queda viva todo el tiempo: es la que alimenta los avisos desde
-// cualquier pestaña.
-function stopChatListeners() {
-  if (unsubMsgs) { unsubMsgs(); unsubMsgs = null; }
-}
+const CHAT_CFG = {
+  puedeEscribir: c => c.type !== 'anuncios',
+  bloqueado: 'Sólo el SFM publica anuncios.',
+  vacio: c => c.type === 'anuncios' ? 'Todavía no hay anuncios.' : 'Escribe el primer mensaje.'
+};
 
 function watchChats() {
   if (unsubChats) return;
@@ -1367,146 +1460,184 @@ function watchChats() {
     if (activeChat) {
       marcarLeido(activeChat.id);
       marcarVisto(activeChat.id, msOf((chatMeta[activeChat.id]||{}).lastAt));
-      // El "Visto" se actualiza en su sitio, sin repintar la conversación;
-      // la marca propia se ignora (sólo importan los vistos de los demás).
+      // El "Visto" se actualiza en su sitio; la marca propia se ignora
       const firma = vistoFirmaDe(chatMeta[activeChat.id]);
       if (firma !== vistoFirma) { vistoFirma = firma; refrescarEstado(); }
     }
     pintarAvisos();
     // La lista sólo se rearma si cambió algo visible de ella
     const fl = list.map(c => [c.id, msOf(c.lastAt), c.lastMessage, c.lastSender, c.title].join('|')).join('§');
-    if (TAB === 'grupo' && fl !== listaFirma) paintConvs();
-    listaFirma = fl;
+    if (fl !== listaFirma) { listaFirma = fl; paintConvs(); }
+    if (chatPendiente) { const id = chatPendiente; chatPendiente = null; abrirChat(id); }
   });
 }
 
-let avisosAntes = 0;
+function tituloDeChat(c) {
+  if (c.type === 'dm' || String(c.id).startsWith('dm_')) {
+    const otro = (c.participants || []).find(p => p !== ME.pid);
+    const p = people.find(x => x.pid === otro);
+    return (p && p.name) || (c.names && c.names[otro]) || 'Conversación';
+  }
+  return c.title || (String(c.id).startsWith('anuncios') ? 'Anuncios' : 'Chat');
+}
+const vistaPrevia = c => !c.lastMessage ? '' : (c.lastMessage === 'Foto' ? '📷 Foto' : c.lastMessage);
+
+// Número en la pestaña de Chats y aviso arriba cuando llega algo nuevo a una
+// conversación que no se está viendo.
+let avisosAntes = null;
 function pintarAvisos() {
   const nuevos = sinLeer(Object.values(chatMeta));
-  const bell = document.getElementById('bell');
-  const dot  = document.getElementById('bellDot');
-  if (bell) {
-    bell.hidden = false;
-    bell.classList.toggle('on', nuevos.length > 0);
-    dot.hidden = nuevos.length === 0;
-    dot.textContent = nuevos.length > 9 ? '9+' : String(nuevos.length);
-  }
   const tab = document.querySelector('.tab[data-t="grupo"]');
-  if (tab) tab.classList.toggle('nuevo', nuevos.length > 0);
-
-  if (nuevos.length > avisosAntes && TAB !== 'grupo') {
-    const c = nuevos[0];
-    const quien = String(c.id).startsWith('anuncios')
-      ? (c.title || 'Anuncios')
-      : (c.title || (c.names && c.names[c.lastSender]) || 'un compañero');
-    toast('Nuevo mensaje de ' + quien, 'info');
+  if (tab) {
+    let b = tab.querySelector('.tab-n');
+    if (nuevos.length) {
+      if (!b) { b = document.createElement('b'); b.className = 'tab-n'; tab.appendChild(b); }
+      b.textContent = nuevos.length > 9 ? '9+' : String(nuevos.length);
+    } else if (b) b.remove();
   }
-  avisosAntes = nuevos.length;
+  const firmas = nuevos.map(c => c.id + ':' + msOf(c.lastAt));
+  if (avisosAntes) {
+    // Sólo lo que acaba de llegar: lo que ya estaba sin leer al abrir la app
+    // se ve en el número de la pestaña, sin interrumpir.
+    const llego = nuevos.find(c => !avisosAntes.includes(c.id + ':' + msOf(c.lastAt))
+      && Date.now() - msOf(c.lastAt) < 90000);
+    const viendoLista = TAB === 'grupo' && !activeChat;
+    if (llego && !viendoLista && !(activeChat && activeChat.id === llego.id)) {
+      const titulo = tituloDeChat(llego);
+      aviso({ titulo, texto: vistaPrevia(llego) || 'Mensaje nuevo',
+              icono: iconoDeChat({ type: llego.type, title: titulo }),
+              alTocar: () => abrirChat(llego.id) });
+    }
+  }
+  avisosAntes = firmas;
+}
+
+async function cargarGente() {
+  const [emps, mgrs] = await Promise.all([
+    db.collection('Employees').get(),
+    db.collection('Main').get()
+  ]);
+  const lista = [];
+  mgrs.docs.forEach(d => { const m=d.data();
+    lista.push({ pid:'mgr:'+d.id, name:m.name||m.email||'SFM', sub:'SFM', kind:'m' }); });
+  // Sólo los compañeros de MI tienda: las tiendas no se mezclan
+  emps.docs.forEach(d => { const e=d.data();
+    if (e.status==='active' && e.store===ME.store)
+      lista.push({ pid:'emp:'+d.id, name:e.name, sub:storeShort(e.store), kind:'c' }); });
+  people = lista.filter(p => p.pid !== ME.pid);
 }
 
 async function vGrupo() {
-  el().innerHTML = '<div class="skel-card"></div>'.repeat(4);
-  try {
-    if (!people.length) {
-      const [emps, mgrs] = await Promise.all([
-        db.collection('Employees').get(),
-        db.collection('Main').get()
-      ]);
-      people = [];
-      mgrs.docs.forEach(d => { const m=d.data();
-        people.push({ pid:'mgr:'+d.id, name:m.name||m.email||'SFM', sub:'SFM', kind:'m' }); });
-      // Sólo los compañeros de MI tienda: las tiendas no se mezclan
-      emps.docs.forEach(d => { const e=d.data();
-        if (e.status==='active' && e.store===ME.store)
-          people.push({ pid:'emp:'+d.id, name:e.name, sub:storeShort(e.store), kind:'c' }); });
-      people = people.filter(p => p.pid !== ME.pid);
-    }
-    paintConvs();
-    watchChats();
-  } catch (err) { errView(err); }
+  const s = vista('grupo');
+  if (!document.getElementById('convLista')) {
+    s.innerHTML = `
+      <div class="buscar"><div class="buscar-c"><ion-icon name="search"></ion-icon>
+        <input type="search" id="chatBusca" placeholder="Buscar" autocomplete="off" autocorrect="off"
+               enterkeyhint="search" oninput="chatBusca=this.value;paintConvs()"></div></div>
+      <div id="convLista"></div>`;
+  }
+  paintConvs();                 // al instante, con lo que ya se sabe
+  watchChats();
+  try { await cargarGente(); paintConvs(); }
+  catch (err) { if (!people.length) errView(err, 'grupo'); }
 }
 
 function paintConvs() {
-  if (TAB !== 'grupo') return;
-  const a = chatMeta[anunciosId()] || {};
+  const host = document.getElementById('convLista');
+  if (!host) return;
   const pend = {}; sinLeer(Object.values(chatMeta)).forEach(c => pend[c.id] = true);
-  const punto = id => pend[id] ? '<span class="conv-dot"></span>' : '';
-  const mgrs = people.filter(p=>p.kind==='m'), cols = people.filter(p=>p.kind==='c');
-  const row = p => {
-    const m = chatMeta[dmId(ME.pid,p.pid)] || {};
-    return `<div class="conv" onclick="openDm('${p.pid}')">
-      ${avatar(p.name,44)}
+  const primerNombre = pid => { const p = people.find(x => x.pid === pid); return p ? p.name.split(' ')[0] : ''; };
+  const fila = o => {
+    const borr = o.id ? borradorDe(o.id) : '';
+    return `<div class="conv ${pend[o.id] ? 'sin-leer' : ''}" onclick="${o.click}">
+      ${o.ava}
       <div class="conv-main">
-        <div class="conv-top"><span class="conv-n">${esc(p.name)}${punto(dmId(ME.pid,p.pid))}</span>
-          <span class="conv-t">${m.lastAt?relTime(m.lastAt):''}</span></div>
-        <div class="conv-s">${esc(m.lastMessage || p.sub)}</div>
+        <div class="conv-top"><span class="conv-n">${esc(o.nombre)}</span>
+          <span class="conv-t">${o.meta && o.meta.lastAt ? relTime(o.meta.lastAt) : ''}</span></div>
+        <div class="conv-baja"><span class="conv-s">${borr
+            ? `<span class="borr">Borrador:</span> ${esc(borr)}` : esc(o.sub)}</span>
+          ${pend[o.id] ? '<span class="conv-pt"></span>' : ''}</div>
       </div></div>`;
   };
-  const grupos = Object.values(chatMeta).filter(c => c.type === 'grupo')
-    .sort((x,y) => String(x.title||'').localeCompare(String(y.title||'')));
-  const filaGrupo = c => `
-    <div class="conv" onclick="openGrupo('${c.id}')">
-      <div class="conv-ava grupo"><ion-icon name="people-outline"></ion-icon></div>
-      <div class="conv-main">
-        <div class="conv-top"><span class="conv-n">${esc(c.title || 'Grupo')}${punto(c.id)}</span>
-          <span class="conv-t">${c.lastAt?relTime(c.lastAt):''}</span></div>
-        <div class="conv-s">${esc(c.lastMessage || ((c.participants||[]).length + ' miembros'))}</div>
-      </div></div>`;
+  // "Tú: …" o "Ezra: …" delante del último mensaje, como en cualquier chat
+  const previa = (c, grupal, vacio) => {
+    const t = vistaPrevia(c);
+    if (!t) return vacio;
+    if (c.lastSender === ME.pid) return 'Tú: ' + t;
+    const n = grupal ? primerNombre(c.lastSender) : '';
+    return (n ? n + ': ' : '') + t;
+  };
 
-  el().innerHTML = `
-    <div class="conv" onclick="openAnuncios()">
-      <div class="conv-ava anuncios"><ion-icon name="megaphone-outline"></ion-icon></div>
-      <div class="conv-main">
-        <div class="conv-top"><span class="conv-n">Anuncios de ${storeShort(ME.store)}${punto(anunciosId())}</span>
-          <span class="conv-t">${a.lastAt?relTime(a.lastAt):''}</span></div>
-        <div class="conv-s">${esc(a.lastMessage || 'Novedades para todo el equipo')}</div>
-      </div></div>
-    <div class="conv" onclick="openTienda()">
-      <div class="conv-ava tienda"><ion-icon name="storefront-outline"></ion-icon></div>
-      <div class="conv-main">
-        <div class="conv-top"><span class="conv-n">Chat de ${storeShort(ME.store)}${punto('tienda_'+ME.store)}</span>
-          <span class="conv-t">${chatMeta['tienda_'+ME.store]?.lastAt?relTime(chatMeta['tienda_'+ME.store].lastAt):''}</span></div>
-        <div class="conv-s">${esc(chatMeta['tienda_'+ME.store]?.lastMessage || 'Toda tu tienda, sin mezclar')}</div>
-      </div></div>
-    ${grupos.length?`<div class="conv-label">Mis grupos</div>${grupos.map(filaGrupo).join('')}`:''}
-    ${mgrs.length?`<div class="conv-label">SFM</div>${mgrs.map(row).join('')}`:''}
-    ${cols.length?`<div class="conv-label">Compañeros</div>${cols.map(row).join('')}`:''}`;
+  const a = chatMeta[anunciosId()] || {}, t = chatMeta['tienda_' + ME.store] || {};
+  const canales = [
+    { id: anunciosId(), nombre: 'Anuncios de ' + storeShort(ME.store), meta: a, click: 'openAnuncios()',
+      ava: '<div class="conv-ava anuncios"><ion-icon name="megaphone"></ion-icon></div>',
+      sub: vistaPrevia(a) || 'Novedades para todo el equipo' },
+    { id: 'tienda_' + ME.store, nombre: 'Chat de ' + storeShort(ME.store), meta: t, click: 'openTienda()',
+      ava: '<div class="conv-ava tienda"><ion-icon name="storefront"></ion-icon></div>',
+      sub: previa(t, true, 'Toda tu tienda, sin mezclar') }
+  ];
+  const grupos = Object.values(chatMeta).filter(c => c.type === 'grupo').map(c => ({
+    id: c.id, nombre: c.title || 'Grupo', meta: c, click: `openGrupo('${c.id}')`,
+    ava: '<div class="conv-ava grupo"><ion-icon name="people"></ion-icon></div>',
+    sub: previa(c, true, (c.participants || []).length + ' miembros') }));
+  const personas = people.map(p => { const c = chatMeta[dmId(ME.pid, p.pid)] || {};
+    return { id: dmId(ME.pid, p.pid), nombre: p.name, meta: c, click: `openDm('${p.pid}')`,
+             ava: avatar(p.name, 52), sub: previa(c, false, p.sub), kind: p.kind }; });
+  // Conversaciones privadas de gente que aún no está en la lista cargada
+  Object.values(chatMeta).filter(c => c.type === 'dm' && !personas.some(p => p.id === c.id)).forEach(c => {
+    const otro = (c.participants || []).find(p => p !== ME.pid);
+    if (!otro || people.length) return;
+    personas.push({ id: c.id, nombre: tituloDeChat(c), meta: c, click: `openDm('${otro}')`,
+                    ava: avatar(tituloDeChat(c), 52), sub: previa(c, false, ''), kind: 'c' });
+  });
+
+  const q = chatBusca.trim().toLowerCase();
+  if (q) {
+    const hallados = canales.concat(grupos, personas).filter(o => o.nombre.toLowerCase().includes(q));
+    host.innerHTML = hallados.length ? hallados.map(fila).join('')
+      : `<div class="empty"><ion-icon name="search-outline"></ion-icon><p>Nadie con ese nombre.</p></div>`;
+    return;
+  }
+  // Primero lo que tiene actividad, lo más reciente arriba; luego el resto
+  const conMsj = grupos.concat(personas).filter(o => msOf(o.meta.lastAt))
+    .sort((x, y) => msOf(y.meta.lastAt) - msOf(x.meta.lastAt));
+  const sinMsj = grupos.concat(personas).filter(o => !msOf(o.meta.lastAt));
+  const sfm = sinMsj.filter(o => o.kind === 'm'), resto = sinMsj.filter(o => o.kind !== 'm');
+  host.innerHTML = canales.map(fila).join('')
+    + (conMsj.length ? `<div class="conv-label">Conversaciones</div>${conMsj.map(fila).join('')}` : '')
+    + (sfm.length ? `<div class="conv-label">SFM</div>${sfm.map(fila).join('')}` : '')
+    + (resto.length ? `<div class="conv-label">Compañeros</div>${resto.map(fila).join('')}` : '');
 }
 
-async function openAnuncios() {
-  try {
+// Las conversaciones entran al instante; lo que haga falta comprobar (que
+// el chat exista) se hace mientras la pantalla ya se está abriendo.
+function openAnuncios() {
+  activeChat = { id:anunciosId(), type:'anuncios',
+                 title:'Anuncios de ' + storeShort(ME.store), sub:'Tu tienda · sólo lectura' };
+  mountThread((async () => {
     const ref = db.collection('Chats').doc(anunciosId());
     const doc = await ref.get();
     if (!doc.exists) await ref.set({
       type:'anuncios', store: ME.store, title: 'Anuncios de ' + storeShort(ME.store) });
-    activeChat = { id:anunciosId(), type:'anuncios',
-                   title:'Anuncios de ' + storeShort(ME.store),
-                   sub:'Tu tienda · sólo lectura' };
-    mountThread();
-  } catch (err) { toast('No se pudo abrir: ' + err.message, 'err'); }
+  })());
 }
 
-async function openDm(pid) {
-  const p = people.find(x=>x.pid===pid);
-  if (!p) return;
-  try {
-    const names = {}; names[ME.pid]=ME.name; names[p.pid]=p.name;
-    const id = await ensureDm(p.pid, names);
-    activeChat = { id, type:'dm', title:p.name, sub:p.sub+' · Conversación privada' };
-    mountThread();
-  } catch (err) {
-    // Antes el fallo era silencioso: se tocaba y "no pasaba nada"
-    console.error('openDm', err);
-    toast('No se pudo abrir la conversación: ' + err.message, 'err');
-  }
+function openDm(pid) {
+  const p = people.find(x => x.pid === pid);
+  const id = dmId(ME.pid, pid);
+  const meta = chatMeta[id] || {};
+  const nombre = (p && p.name) || (meta.names && meta.names[pid]) || '';
+  if (!nombre) return;
+  const names = {}; names[ME.pid] = ME.name; names[pid] = nombre;
+  activeChat = { id, type:'dm', title:nombre, sub:(p ? p.sub + ' · ' : '') + 'Conversación privada' };
+  mountThread(ensureDm(pid, names));
 }
 
-async function openTienda() {
-  try { await ensureTienda(); }
-  catch (err) { toast('No se pudo abrir el chat: ' + err.message, 'err'); return; }
+function openTienda() {
   activeChat = { id:'tienda_'+ME.store, type:'tienda',
                  title:'Chat de ' + storeShort(ME.store), sub:'Toda la tienda' };
-  mountThread();
+  mountThread(ensureTienda());
 }
 
 function openGrupo(id) {
@@ -1517,232 +1648,19 @@ function openGrupo(id) {
   mountThread();
 }
 
-function mountThread() {
-  marcarLeido(activeChat.id);
-  marcarVisto(activeChat.id, msOf((chatMeta[activeChat.id]||{}).lastAt));
-  pintarAvisos();
-  document.getElementById('threadN').textContent = activeChat.title;
-  document.getElementById('threadS').textContent = activeChat.sub;
-  document.getElementById('threadAva').innerHTML = activeChat.type==='anuncios'
-    ? '<div class="conv-ava anuncios" style="width:38px;height:38px;font-size:14px"><ion-icon name="megaphone-outline"></ion-icon></div>'
-    : activeChat.type==='grupo'
-    ? '<div class="conv-ava grupo" style="width:38px;height:38px;font-size:14px"><ion-icon name="people-outline"></ion-icon></div>'
-    : activeChat.type==='tienda'
-    ? '<div class="conv-ava tienda" style="width:38px;height:38px;font-size:14px"><ion-icon name="storefront-outline"></ion-icon></div>'
-    : avatar(activeChat.title, 38);
-
-  document.getElementById('composeWrap').innerHTML = activeChat.type==='anuncios'
-    ? `<div class="locked"><ion-icon name="megaphone-outline"></ion-icon> Sólo el SFM publica anuncios.</div>`
-    : `<div class="compose">
-         <input type="file" id="fotoIn" accept="image/*" hidden onchange="doFoto(this)">
-         <button class="adj" id="fotoBtn" aria-label="Enviar foto"
-                 onclick="document.getElementById('fotoIn').click()"><ion-icon name="image-outline"></ion-icon></button>
-         <textarea id="msgIn" rows="1" placeholder="Escribe un mensaje..." oninput="autoCrecer(this)"></textarea>
-         <button class="send" onclick="enviarMsg()"><ion-icon name="send-outline"></ion-icon></button>
-       </div>`;
-
-  document.getElementById('msgs').innerHTML =
-    '<div class="empty"><ion-icon name="sync-outline" class="gira"></ion-icon></div>';
-  document.getElementById('thread').classList.add('on');
-
-  if (unsubMsgs) unsubMsgs();
-  msgsCache = [];
-  vistoFirma = '';
-  unsubMsgs = listenMessages(activeChat.id, m => { msgsCache = m; paintMsgs(m); });
-}
-
-function closeThread() {
-  document.getElementById('thread').classList.remove('on');
-  if (unsubMsgs) { unsubMsgs(); unsubMsgs = null; }
-  activeChat = null;
-}
-
-let chatPintado = null;   // la animación de entrada sólo la primera vez
-
-function paintMsgs(list) {
-  const box = document.getElementById('msgs');
-  box.classList.toggle('sin-anim', chatPintado === activeChat.id);
-  chatPintado = activeChat.id;
-  if (!list.length) {
-    box.innerHTML = `<div class="empty"><ion-icon name="chatbubble-ellipses-outline"></ion-icon>
-      <p>${activeChat.type==='anuncios'?'Todavía no hay anuncios.':'Escribe el primer mensaje.'}</p></div>`;
-    return;
-  }
-  // No te arrastra al final si estás leyendo hacia arriba.
-  const alFinal = box.scrollHeight - box.scrollTop - box.clientHeight < 90;
-
-  let html = '', dia = '', prev = null;
-  list.forEach((m, i) => {
-    const d = m.createdAt?.toDate?.() || new Date();
-    const k = toDateStr(d);
-    let diaNuevo = false;
-    if (k !== dia) { dia = k; diaNuevo = true;
-      html += `<div class="day"><span>${k===todayStr()?'Hoy':fDate(k)}</span></div>`; }
-    // Mensajes seguidos de la misma persona se agrupan
-    const seguido = !diaNuevo && prev && prev.senderId === m.senderId
-      && (d - (prev.createdAt?.toDate?.() || d)) < 5*60*1000;
-    const sig = list[i+1];
-    const ultimo = !sig || sig.senderId !== m.senderId;
-    prev = m;
-    const mio = m.senderId === ME.pid;
-    const esUltimoMio = mio && i === list.length - 1;
-    if (activeChat.type === 'anuncios') {
-      html += `<div class="anuncio">
-        <div class="anuncio-h">${avatar(m.senderName,22)}<b>${esc(m.senderName)}</b>
-          <time>${fTime(d)}</time></div>
-        <div class="anuncio-b">${m.type === 'image'
-          ? `<img class="anuncio-foto" src="${esc(m.url)}" alt="Foto" loading="lazy" onclick="verFoto(this.src)">`
-          : esc(m.text).replace(/\n/g,'<br>')}</div>
-        <div class="anuncio-rx">${rxPills(m)}${rxUi(m)}</div></div>`;
-    } else {
-      const burbuja = `<div class="bub ${m.type==='image'?'bub-foto':''}">
-        ${m.type === 'image'
-          ? `<img src="${esc(m.url)}" alt="Foto" loading="lazy"
-                  style="aspect-ratio:${(Number(m.w)||4)}/${(Number(m.h)||3)}" onclick="verFoto(this.src)">`
-          : `<div class="txt">${esc(m.text).replace(/\n/g,'<br>')}</div>`}
-        <div class="at">${fTime(d)}</div></div>`;
-      html += `<div class="bub-row ${mio?'me':''} ${seguido?'seguido':''} ${ultimo?'ultimo':''}">
-        ${mio || seguido ? '' : `<div class="bub-quien">${esc(m.senderName||'')}</div>`}
-        <div class="bub-linea">
-          <div class="bub-col">${burbuja}${rxPills(m)}${esUltimoMio ? estadoDe(m) : ''}</div>
-          ${rxUi(m)}
-        </div></div>`;
-    }
-  });
-  box.innerHTML = html;
-  estadoFirma = '';
-  if (alFinal) box.scrollTop = box.scrollHeight;
-}
-
-// Nombre que mostrar para un pid (nombres de la conversación o de la lista)
-function nombreDePid(pid) {
-  const p = people.find(x => x.pid === pid);
-  if (p) return p.name;
-  const meta = (activeChat && chatMeta[activeChat.id]) || {};
-  return (meta.names && meta.names[pid]) || '·';
-}
-
-// ── Reacciones: barra 👍 ❤️ 👎 ──
-function rxToggle(e, btn) {
-  e.stopPropagation();
-  const w = btn.parentElement;
-  const abierto = w.classList.contains('rx-open');
-  cerrarRx();
-  if (!abierto) w.classList.add('rx-open');
-}
-function cerrarRx() {
-  document.querySelectorAll('.rx-open').forEach(x => x.classList.remove('rx-open'));
-}
-document.addEventListener('click', cerrarRx);
-
-function reacTap(e, msgId, tipo) {
-  e.stopPropagation();
-  cerrarRx();
-  const m = msgsCache.find(x => x.id === msgId);
-  const actual = m && m.reacciones ? m.reacciones[ME.pid] : null;
-  reaccionar(msgId, tipo, actual)
-    .catch(err => toast('No se pudo reaccionar: ' + err.message, 'err'));
-}
-
-function rxUi(m) {
-  const rx = m.reacciones || {};
-  return `<div class="rx-wrap">
-    <button type="button" class="rx-tap" onclick="rxToggle(event,this)" aria-label="Reaccionar">
-      <ion-icon name="happy-outline"></ion-icon></button>
-    <div class="rx-bar">
-      ${['up','love','down'].map(t =>
-        `<button type="button" class="${rx[ME.pid]===t?'mia':''}"
-                 onclick="reacTap(event,'${m.id}','${t}')">${REACCION[t]}</button>`).join('')}
-    </div></div>`;
-}
-
-function rxPills(m) {
-  const rx = m.reacciones || {};
-  const conteo = { up:[], love:[], down:[] };
-  Object.keys(rx).forEach(p => { if (conteo[rx[p]]) conteo[rx[p]].push(p); });
-  const pills = ['up','love','down'].filter(t => conteo[t].length).map(t =>
-    `<button type="button" class="rx-pill ${rx[ME.pid]===t?'mia':''}"
-             onclick="reacTap(event,'${m.id}','${t}')">${REACCION[t]}<span>${conteo[t].length}</span></button>`).join('');
-  return pills ? `<div class="rx-pills">${pills}</div>` : '';
-}
-
-// Estado bajo mi último mensaje: Enviando… → Enviado → Visto
-function estadoDe(m) {
-  const meta   = (activeChat && chatMeta[activeChat.id]) || {};
-  const vistos = meta.vistos || {};
-  const tMs = m.createdAt?.toMillis?.() || 0;
-  if (!tMs) return `<div class="msg-estado"><ion-icon name="time-outline"></ion-icon> Enviando…</div>`;
-  if (activeChat.type === 'grupo' || activeChat.type === 'tienda') {
-    const quienes = Object.keys(vistos)
-      .filter(p => p !== ME.pid && msOf(vistos[p]) >= tMs);
-    return quienes.length
-      ? `<div class="msg-estado visto">${quienes.slice(0,5).map(p => avatar(nombreDePid(p), 16)).join('')} Visto por ${quienes.length}</div>`
-      : `<div class="msg-estado"><ion-icon name="checkmark-done-outline"></ion-icon> Enviado</div>`;
-  }
-  const otroPid = (meta.participants || []).find(p => p !== ME.pid) || '';
-  return msOf(vistos[otroPid]) >= tMs
-    ? `<div class="msg-estado visto">${avatar(nombreDePid(otroPid), 16)} Visto</div>`
-    : `<div class="msg-estado"><ion-icon name="checkmark-done-outline"></ion-icon> Enviado</div>`;
-}
-
-async function doFoto(input) {
-  const file = input.files && input.files[0];
-  input.value = '';
-  if (!file || !activeChat) return;
-  const btn = document.getElementById('fotoBtn');
-  btn.disabled = true;
-  btn.classList.add('subiendo');
-  btn.innerHTML = '<ion-icon name="sync-outline" class="gira"></ion-icon>';
-  try {
-    await enviarFoto(activeChat.id, file, pct => {
-      if (pct === null) return;          // todavía encogiendo
-      const p = btn.querySelector('.pct');
-      if (p) p.textContent = pct + '%';
-      else   btn.innerHTML = `<span class="pct">${pct}%</span>`;
-    });
-  } catch (err) {
-    console.error('enviar foto', err);
-    toast('No se pudo enviar la foto: ' + err.message, 'err');
-  } finally {
-    btn.disabled = false;
-    btn.classList.remove('subiendo');
-    btn.innerHTML = '<ion-icon name="image-outline"></ion-icon>';
+/** Abre una conversación sabiendo sólo su id (aviso de arriba, notificación). */
+function abrirChat(id) {
+  if (!ME || !id) return;
+  if (!Object.keys(chatMeta).length) { chatPendiente = id; return; }   // aún cargando
+  if (id === anunciosId()) return openAnuncios();
+  if (id === 'tienda_' + ME.store) return openTienda();
+  const c = chatMeta[id];
+  if (c && c.type === 'grupo') return openGrupo(id);
+  if (String(id).startsWith('dm_')) {
+    const otro = ((c && c.participants) || id.slice(3).split('__')).find(p => p !== ME.pid);
+    if (otro) openDm(otro);
   }
 }
-
-function verFoto(url) {
-  let v = document.getElementById('visorFoto');
-  if (!v) {
-    v = document.createElement('div');
-    v.id = 'visorFoto'; v.className = 'visor-foto';
-    v.onclick = () => v.classList.remove('on');
-    v.innerHTML = '<img alt="Foto">';
-    document.body.appendChild(v);
-  }
-  v.querySelector('img').src = url;
-  v.classList.add('on');
-}
-
-// El cuadro crece con el mensaje en vez de quedarse en una línea
-function autoCrecer(t) {
-  t.style.height = 'auto';
-  t.style.height = Math.min(t.scrollHeight, 120) + 'px';
-}
-
-async function enviarMsg() {
-  const i = document.getElementById('msgIn');
-  const t = i.value.trim();
-  if (!t || !activeChat) return;
-  i.value = '';
-  try { await sendMessage(activeChat.id, t); }
-  catch (err) { i.value = t; toast('No se pudo enviar: '+err.message, 'err'); }
-}
-
-document.addEventListener('keydown', e => {
-  if (e.key === 'Enter' && !e.shiftKey && document.activeElement?.id === 'msgIn') {
-    e.preventDefault(); enviarMsg();
-  }
-});
 
 // ══════════ Perfil ══════════
 function showPerfil() {
@@ -1769,7 +1687,8 @@ function showPerfil() {
     <button class="btn btn-ghost btn-block" onclick="cambiarPass()" style="margin-bottom:9px">
       <ion-icon name="key-outline"></ion-icon> Cambiar contraseña</button>
     <button class="btn btn-block" style="background:var(--red-soft);color:#9f1239" onclick="logout()">
-      <ion-icon name="log-out-outline"></ion-icon> Cerrar sesión</button>`);
+      <ion-icon name="log-out-outline"></ion-icon> Cerrar sesión</button>
+    <div class="version-app">Águila · versión ${APP_VER}</div>`);
 }
 
 function cambiarPass() {
@@ -1807,26 +1726,6 @@ async function guardarPass() {
     toast((err.code === 'auth/wrong-password' || err.code === 'auth/invalid-credential')
       ? 'La contraseña actual no es correcta.' : err.message, 'err');
   }
-}
-// Firma de los vistos AJENOS (la marca propia cambia sola y no se muestra)
-function vistoFirmaDe(meta) {
-  const v = (meta && meta.vistos) || {};
-  return Object.keys(v).filter(p => p !== ME.pid).sort()
-    .map(p => p + ':' + msOf(v[p])).join('|');
-}
-
-// Cambia únicamente la línea de estado bajo mi último mensaje.
-let estadoFirma = '';
-function refrescarEstado() {
-  if (!activeChat || !msgsCache.length) return;
-  const m = msgsCache[msgsCache.length - 1];
-  if (m.senderId !== ME.pid) return;
-  const html = estadoDe(m);
-  if (html === estadoFirma) return;
-  const nodo = document.querySelector('#msgs .msg-estado');
-  if (!nodo) { paintMsgs(msgsCache); estadoFirma = html; return; }
-  estadoFirma = html;
-  nodo.outerHTML = html;
 }
 </script>
 </body>
