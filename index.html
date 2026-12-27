@@ -1652,14 +1652,19 @@ function openGrupo(id) {
 function abrirChat(id) {
   if (!ME || !id) return;
   if (!Object.keys(chatMeta).length) { chatPendiente = id; return; }   // aún cargando
-  if (id === anunciosId()) return openAnuncios();
-  if (id === 'tienda_' + ME.store) return openTienda();
   const c = chatMeta[id];
-  if (c && c.type === 'grupo') return openGrupo(id);
-  if (String(id).startsWith('dm_')) {
+  let abre = null;
+  if (id === anunciosId()) abre = () => openAnuncios();
+  else if (id === 'tienda_' + ME.store) abre = () => openTienda();
+  else if (c && c.type === 'grupo') abre = () => openGrupo(id);
+  else if (String(id).startsWith('dm_')) {
     const otro = ((c && c.participants) || id.slice(3).split('__')).find(p => p !== ME.pid);
-    if (otro) openDm(otro);
+    if (otro) abre = () => openDm(otro);
   }
+  if (!abre) return;
+  // Se llega desde un aviso: una hoja o un recibo abiertos taparían la conversación
+  cerrarCapas(['hilo', 'pantalla']);
+  abre();
 }
 
 // ══════════ Perfil ══════════

@@ -156,6 +156,21 @@ function capaCierra(id) {
   return true;
 }
 function hayCapa(id) { return _capas.some(c => c.id === id); }
+/**
+ * Cierra lo que esté abierto por encima —hojas, diálogos, menús, el visor—
+ * y deja las capas que se indiquen. Es para cuando se llega desde fuera: al
+ * tocar una notificación no puede quedar una hoja tapando la conversación.
+ */
+function cerrarCapas(dejar) {
+  const d = dejar || [];
+  for (let i = _capas.length - 1; i >= 0; i--) {
+    const c = _capas[i];
+    if (d.includes(c.id)) continue;
+    _capas.splice(i, 1);
+    try { c.cerrar(true); } catch (err) { console.error('cerrar capa', err); }
+  }
+  _pedirSinc();
+}
 window.addEventListener('popstate', e => {
   const n = _profDe(e.state);
   if (_viaje) {                                    // era un ajuste nuestro: no se cierra nada
